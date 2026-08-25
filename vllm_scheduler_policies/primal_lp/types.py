@@ -26,6 +26,15 @@ class LPRequestSnapshot:
     decode_memory_blocks: float = 0.0
     preempt_recoverable_blocks: float = 0.0
     arrival_time: float = 0.0
+    # PROTOTYPE-PRICING: Preserve the benchmark's explicit service value and
+    # remaining generation size in the solver-only snapshot.
+    price_weight: float = 1.0
+    remaining_output_tokens: int = 0
+    # LP-GUIDED: Optional calibrated timing metadata is supplied by the
+    # benchmark sidecar. Keeping it optional preserves non-benchmark callers.
+    ttft_slo_ms: float | None = None
+    tbt_slo_ms: float | None = None
+    estimated_batch_ms: float | None = None
 
     def __post_init__(self) -> None:
         if not self.request_id:
@@ -34,6 +43,14 @@ class LPRequestSnapshot:
             raise ValueError("remaining_prefill_tokens must be non-negative")
         if self.max_prefill_chunk_tokens < 0:
             raise ValueError("max_prefill_chunk_tokens must be non-negative")
+        if self.price_weight <= 0:
+            raise ValueError("price_weight must be positive")
+        if self.remaining_output_tokens < 0:
+            raise ValueError("remaining_output_tokens must be non-negative")
+        for name in ("ttft_slo_ms", "tbt_slo_ms", "estimated_batch_ms"):
+            value = getattr(self, name)
+            if value is not None and value <= 0:
+                raise ValueError(f"{name} must be positive when provided")
         for name in (
             "prefill_memory_blocks_per_token",
             "decode_memory_blocks",

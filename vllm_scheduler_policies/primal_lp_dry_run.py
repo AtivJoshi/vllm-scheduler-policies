@@ -24,7 +24,7 @@ from vllm_scheduler_policies.primal_lp.types import (
     LPCapacities,
     LPRequestSnapshot,
 )
-from vllm_scheduler_policies.primal_lp.weights import compute_default_like_weights
+from vllm_scheduler_policies.primal_lp.weights import compute_priced_weights
 
 
 @dataclass(frozen=True)
@@ -46,12 +46,23 @@ class _SchedulerPlanningView:
     lp_memory_reserve_blocks: float
 
 
-def _unsupported_reason_for_request(request: Any) -> str | None:
+def _unsupported_reason_for_request(
+    request: Any,
+    *,
+    allow_async_output_placeholders: bool = False,
+) -> str | None:
     try:
         status = request.status
         if len(request.spec_token_ids) > 0:
             return "spec_decode"
-        if request.num_output_placeholders > 0:
+        # PROTOTYPE-ACCELERATION: AsyncScheduler placeholders are safe for the
+        # multi-sequence priced-admission path, which delegates actual batch
+        # formation to native vLLM. Keep them unsupported by default so the
+        # narrow LP action translator cannot consume in-flight async state.
+        if (
+            request.num_output_placeholders > 0
+            and not allow_async_output_placeholders
+        ):
             return "async_output_placeholders"
         if request.pooling_params is not None:
             return "pooling_request"
@@ -80,6 +91,14 @@ def _max_prefill_chunk_tokens(view: _SchedulerPlanningView) -> int:
     if threshold and threshold > 0:
         return min(threshold, view.max_num_scheduled_tokens)
     return view.max_num_scheduled_tokens
+
+
+def _price_weight_from_priority(priority: int) -> float:
+    """Decode the benchmark's non-positive priority-to-price convention."""
+    # PROTOTYPE-PRICING: vLLM orders smaller priority values first. The trace
+    # client sends 0 for 1x and -1 for 2x, keeping native strict-priority and
+    # priced-LP runs on the same request field.
+    return float(max(1, 1 - priority))
 
 
 def _request_to_lp_snapshot(
@@ -121,6 +140,13 @@ def _request_to_lp_snapshot(
     )
 
     block_cost = 1.0 / float(view.block_size)
+    # PROTOTYPE-PRICING: Sampling max_tokens is the available output-length
+    # estimate in vLLM's Request. It is exact for the synthetic pilot because
+    # the client also sends ignore_eos=true.
+    remaining_output_tokens = max(
+        int(request.max_tokens) - len(request.output_token_ids),
+        0,
+    )
     return LPRequestSnapshot(
         request_id=request.request_id,
         arrival_time=request.arrival_time,
@@ -132,6 +158,8 @@ def _request_to_lp_snapshot(
         prefill_memory_blocks_per_token=block_cost,
         decode_memory_blocks=block_cost,
         preempt_recoverable_blocks=preempt_recoverable_blocks,
+        price_weight=_price_weight_from_priority(int(request.priority)),
+        remaining_output_tokens=remaining_output_tokens,
     )
 
 
@@ -232,6 +260,8 @@ class PrimalLPDryRunScheduler(InstrumentedSchedulerMixin, Scheduler):
 
     def _collect_lp_state_snapshot(
         self,
+        *,
+        allow_async_output_placeholders: bool = False,
     ) -> tuple[LPStateSnapshot | None, str | None, int]:
         view = _SchedulerPlanningView(
             max_num_scheduled_tokens=self.max_num_scheduled_tokens,
@@ -254,7 +284,12 @@ class PrimalLPDryRunScheduler(InstrumentedSchedulerMixin, Scheduler):
         kv_block_read_error = False
         for request in requests:
             try:
-                unsupported_reason = _unsupported_reason_for_request(request)
+                unsupported_reason = _unsupported_reason_for_request(
+                    request,
+                    allow_async_output_placeholders=(
+                        allow_async_output_placeholders
+                    ),
+                )
                 if unsupported_reason is not None:
                     return None, unsupported_reason, lp_num_requests
 
@@ -301,7 +336,9 @@ class PrimalLPDryRunScheduler(InstrumentedSchedulerMixin, Scheduler):
             return plan
         weight_start = time.perf_counter()
         try:
-            weights = compute_default_like_weights(
+            # PROTOTYPE-PRICING: Use the priced, length-normalized admission
+            # objective. Priority 0 preserves a neutral 1x service value.
+            weights = compute_priced_weights(
                 snapshot.requests,
                 current_time=time.time(),
             )

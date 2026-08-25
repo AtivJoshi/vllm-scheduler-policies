@@ -1,0 +1,8 @@
+{"change_marker":"PROTOTYPE-PRICING","request_id":"standard-slow-0","send_at_ms":0,"prompt_tokens":256,"output_tokens":64,"price_weight":1,"tier":"standard","size_class":"slow","ttft_slo_ms":6000,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"standard-slow-1","send_at_ms":10,"prompt_tokens":256,"output_tokens":64,"price_weight":1,"tier":"standard","size_class":"slow","ttft_slo_ms":6000,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"premium-slow-0","send_at_ms":20,"prompt_tokens":256,"output_tokens":64,"price_weight":2,"tier":"premium","size_class":"slow","ttft_slo_ms":6000,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"premium-slow-1","send_at_ms":30,"prompt_tokens":256,"output_tokens":64,"price_weight":2,"tier":"premium","size_class":"slow","ttft_slo_ms":6000,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"premium-fast-0","send_at_ms":250,"prompt_tokens":32,"output_tokens":16,"price_weight":2,"tier":"premium","size_class":"fast","ttft_slo_ms":1500,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"premium-fast-1","send_at_ms":250,"prompt_tokens":32,"output_tokens":16,"price_weight":2,"tier":"premium","size_class":"fast","ttft_slo_ms":1500,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"standard-fast-0","send_at_ms":250,"prompt_tokens":32,"output_tokens":16,"price_weight":1,"tier":"standard","size_class":"fast","ttft_slo_ms":1500,"tbt_slo_ms":50}
+{"change_marker":"PROTOTYPE-PRICING","request_id":"standard-fast-1","send_at_ms":250,"prompt_tokens":32,"output_tokens":16,"price_weight":1,"tier":"standard","size_class":"fast","ttft_slo_ms":1500,"tbt_slo_ms":50}

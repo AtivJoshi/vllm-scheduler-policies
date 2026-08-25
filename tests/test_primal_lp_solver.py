@@ -4,6 +4,7 @@ from vllm_scheduler_policies.primal_lp import (
     LPUtilityWeights,
     RequestUtilityWeights,
     compute_default_like_weights,
+    compute_priced_weights,
     solve_lp_relaxation,
 )
 
@@ -156,3 +157,87 @@ def test_default_like_weight_helpers_use_documented_formulas():
     assert weights.alpha == 123.0
     assert weights.beta == 6.0
     assert weights.gamma == 100.0
+
+
+def test_priced_weights_normalize_value_by_remaining_work():
+    """PROTOTYPE-PRICING: Short premium work has higher admission density."""
+    weights = compute_priced_weights(
+        [
+            LPRequestSnapshot(
+                request_id="premium-fast",
+                remaining_prefill_tokens=16,
+                remaining_output_tokens=8,
+                price_weight=2.0,
+                arrival_time=90.0,
+            ),
+            LPRequestSnapshot(
+                request_id="standard-slow",
+                remaining_prefill_tokens=64,
+                remaining_output_tokens=32,
+                price_weight=1.0,
+                arrival_time=90.0,
+            ),
+        ],
+        current_time=100.0,
+        decode_weight=100.0,
+        age_coefficient=0.1,
+        preemption_penalty_scale=10.0,
+    )
+
+    premium = weights.for_request("premium-fast")
+    standard = weights.for_request("standard-slow")
+    assert premium.beta == 3.0 / 16.0
+    assert standard.beta == 2.0 / 64.0
+    assert premium.alpha == 100.0 * 3.0 / 8.0
+    assert standard.alpha == 100.0 * 2.0 / 32.0
+    assert premium.gamma == 30.0
+
+
+def test_priced_lp_admits_highest_value_density_request():
+    """PROTOTYPE-PRICING: Price and size jointly determine admission."""
+    requests = [
+        LPRequestSnapshot(
+            request_id="premium-fast",
+            remaining_prefill_tokens=32,
+            max_prefill_chunk_tokens=32,
+            prefill_memory_blocks_per_token=1,
+            remaining_output_tokens=16,
+            price_weight=2.0,
+        ),
+        LPRequestSnapshot(
+            request_id="standard-fast",
+            remaining_prefill_tokens=32,
+            max_prefill_chunk_tokens=32,
+            prefill_memory_blocks_per_token=1,
+            remaining_output_tokens=16,
+            price_weight=1.0,
+        ),
+        LPRequestSnapshot(
+            request_id="premium-slow",
+            remaining_prefill_tokens=256,
+            max_prefill_chunk_tokens=32,
+            prefill_memory_blocks_per_token=1,
+            remaining_output_tokens=64,
+            price_weight=2.0,
+        ),
+    ]
+    weights = compute_priced_weights(
+        requests,
+        current_time=0.0,
+        age_coefficient=0.0,
+    )
+
+    plan = solve_lp_relaxation(
+        requests,
+        LPCapacities(
+            token_budget=32,
+            sequence_budget=1,
+            free_memory_blocks=32,
+        ),
+        weights,
+    )
+
+    assert plan.solver_success
+    assert plan.prefill_tokens["premium-fast"] == 32
+    assert plan.prefill_tokens["standard-fast"] == 0
+    assert plan.prefill_tokens["premium-slow"] == 0

@@ -106,12 +106,56 @@ record.md
   `vllm_scheduler_policies.simple_policy_1.SimplePolicy1Scheduler`
 - `primal_lp_dry_run`:
   `vllm_scheduler_policies.primal_lp_dry_run.PrimalLPDryRunScheduler`
+- `primal_lp_prototype`:
+  `vllm_scheduler_policies.primal_lp_prototype.PrimalLPAsyncPrototypeScheduler`
+- `primal_lp_guided`:
+  `vllm_scheduler_policies.primal_lp_guided.PrimalLPGuidedAsyncScheduler`
 
-Current `scripts/serve.sh` has built-in mappings for `default`, `passthrough`,
-and `simple_policy_1`; `scripts/scheduler_lib.sh` also contains historical
-placeholder aliases that should not be used unless implemented and validated.
-Until `primal_lp_dry_run` is added to the script map, pass its class path through
-the extra vLLM arguments after `--`.
+<!-- PROTOTYPE-ACCELERATION: Record why the launcher uses the async adapter. -->
+Both async adapters retain native vLLM `AsyncScheduler` placeholder/update hooks.
+Using the synchronous prototype class while vLLM's two-batch queue is enabled
+removes decode overlap and is not a fair comparison with native defaults.
+
+<!-- PROTOTYPE-ALIGNMENT: Synchronize the canonical guide with implemented aliases. -->
+Current `scripts/serve.sh` has built-in mappings for all aliases above. The
+prototype is opt-in. Single-sequence experiments use the narrow LP action
+translator; the explicitly marked multi-sequence path changes waiting
+admission order and delegates native batch formation, KV handling, chunking,
+and already-admitted execution back to vLLM.
+
+<!-- PROTOTYPE-PRICING: Keep performance runs separate from diagnostics. -->
+<!-- LP-GUIDED: The current benchmark treatment is the real slow-LP path. -->
+For the LP-guided continuous-batching benchmark, use
+`experiments/weighted_mixed_arrivals/scripts/unity_continuous_batch.sbatch`.
+Its default leaves per-tick JSONL disabled for every performance variant. Set
+`ENABLE_LP_GUIDED_LOG=1` only for a separate diagnostic run; treatment-only NFS
+logging is not a fair throughput comparison.
+
+The runner calibrates SLOs with native FCFS, writes
+`scheduler_request_metadata.json`, and exports
+`SCHEDULER_POLICIES_REQUEST_METADATA` before starting the treatment server.
+<!-- REALISTIC-WORKLOAD: Expose both length and arrival-distribution controls. -->
+<!-- REALISTIC-WORKLOAD-DENSE: Cardinality and saved sample seed are explicit. -->
+`SIZE_PROFILE`, `NUM_REQUESTS`, `TRACE_SEED`, `ARRIVAL_RATE`, and `BURSTINESS`
+may be set at `sbatch --export` time; all are recorded in `environment.txt`.
+
+<!-- REALISTIC-WORKLOAD: Record the sampled benchmark meaning and fair load. -->
+The current `burstgpt_conversation_896_sample_v1` default retains 523 exact
+prompt/output pairs from a 1,000-row BurstGPT sample. Each policy repeat uses
+512 priced requests formed from 256 empirical draws and their price twins,
+plus 18 isolated centroid-calibration requests. Defaults are
+`TRACE_SEED=20260721`, `ARRIVAL_RATE=7.0`, and Poisson `BURSTINESS=1.0`.
+Five seeds are saved in the trace directory. The prior equal-weight
+`paper_scaled_1024_v1` profile remains selectable as a stress ablation.
+
+<!-- MULTI-SOURCE-WORKLOAD: Record the expanded benchmark matrix explicitly. -->
+Length-distribution robustness can now be checked with three additional saved
+profiles: ten separated BurstGPT windows containing API plus conversation logs,
+and the official Azure/Splitwise Conversation and Code traces. Each profile has
+five versioned 512-request samples under its own trace subdirectory and a
+manifest containing source provenance and realized token load. Keep policies on
+the same saved file within a comparison; fixed 7 requests/s is not a
+token-load-matched comparison across profiles.
 
 ## 6. Starting a Server Safely
 
@@ -143,11 +187,11 @@ scripts/serve.sh \
 echo "$!" > "${RUN_DIR}/server.pid"
 ```
 
-Start `primal_lp_dry_run` with a direct class path:
+Start `primal_lp_dry_run` without changing scheduler behavior:
 
 ```bash
 scripts/serve.sh \
-  --scheduler default \
+  --scheduler primal_lp_dry_run \
   --model Qwen/Qwen3-0.6B \
   --served-model-name qwen3-0.6b \
   --host 127.0.0.1 \
@@ -156,11 +200,13 @@ scripts/serve.sh \
   --max-num-batched-tokens 2048 \
   --max-num-seqs 64 \
   --gpu-memory-utilization 0.80 \
-  -- --scheduler-cls vllm_scheduler_policies.primal_lp_dry_run.PrimalLPDryRunScheduler \
   > "${RUN_DIR}/server.log" 2>&1 &
 
 echo "$!" > "${RUN_DIR}/server.pid"
 ```
+
+To exercise the paper-aligned executable subset, use the same command with
+`--scheduler primal_lp_prototype`.
 
 ## 7. Health Check and One Curl Smoke Request
 

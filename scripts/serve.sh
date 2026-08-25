@@ -16,13 +16,14 @@ MAX_NUM_SEQS="64"
 GPU_MEMORY_UTILIZATION="0.80"
 DRY_RUN="0"
 
+# PROTOTYPE-ALIGNMENT: Keep help output synchronized with implemented policies.
 usage() {
   cat <<'EOF'
 Usage:
   scripts/serve.sh [options] [-- extra vllm serve args...]
 
 Options:
-  --scheduler NAME              default | passthrough | simple_policy_1 | primal_lp_dry_run | later_policy_2 | latex_policy_v1
+  --scheduler NAME              default | passthrough | simple_policy_1 | primal_lp_dry_run | primal_lp_prototype | primal_lp_guided
   --model NAME                  Hugging Face model name/path
   --served-model-name NAME      OpenAI API model alias
   --host HOST                   default: 127.0.0.1

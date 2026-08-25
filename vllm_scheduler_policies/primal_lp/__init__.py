@@ -21,6 +21,8 @@ from vllm_scheduler_policies.primal_lp.types import (
 )
 from vllm_scheduler_policies.primal_lp.weights import (
     compute_default_like_weights,
+    # PROTOTYPE-PRICING: Export the explicit weighted-prototype objective.
+    compute_priced_weights,
     default_like_alpha,
     default_like_beta,
     default_like_gamma,
@@ -35,6 +37,7 @@ __all__ = [
     "RelaxedLPSolution",
     "RequestUtilityWeights",
     "compute_default_like_weights",
+    "compute_priced_weights",
     "default_like_alpha",
     "default_like_beta",
     "default_like_gamma",

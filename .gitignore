@@ -27,6 +27,10 @@ experiments/**/tmp/*
 
 # Experiment logs and transient outputs
 experiments/**/*.jsonl
+# PROTOTYPE-PRICING: Version controlled inputs are traces, not run artifacts.
+!experiments/weighted_mixed_arrivals/traces/*.jsonl
+# MULTI-SOURCE-WORKLOAD: Version the additional source-specific trace sets.
+!experiments/weighted_mixed_arrivals/traces/*/*.jsonl
 experiments/**/*.pid
 experiments/**/server_stdout*
 experiments/**/server_stderr*

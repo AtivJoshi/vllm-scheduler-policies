@@ -34,6 +34,10 @@ Primary external package files:
 - `vllm_scheduler_policies/instrumentation.py`
 - `vllm_scheduler_policies/common.py`
 - `vllm_scheduler_policies/primal_lp_dry_run.py`
+<!-- PROTOTYPE-ALIGNMENT: Register the opt-in executable prototype. -->
+- `vllm_scheduler_policies/primal_lp_prototype.py`
+<!-- LP-GUIDED: Register the practical slow-LP/native-fast-path scheduler. -->
+- `vllm_scheduler_policies/primal_lp_guided.py`
 - `vllm_scheduler_policies/primal_lp/types.py`
 - `vllm_scheduler_policies/primal_lp/solver.py`
 - `vllm_scheduler_policies/primal_lp/extraction.py`
@@ -70,6 +74,12 @@ Relevant vLLM reference files, read-only unless explicitly instructed:
 - Do not disable FlashInfer as part of scheduler work.
 - `LPActionPlan` is not a valid vLLM `SchedulerOutput`.
 - `PrimalLPDryRunScheduler` is diagnostic only and must return native scheduler output unchanged unless a future task explicitly asks to change scheduling behavior.
+<!-- PROTOTYPE-ALIGNMENT: Preserve the new class's narrow safety boundary. -->
+- `PrimalLPPrototypeScheduler` is opt-in and must fall back outside its documented single-prefill translation subset or its explicitly marked multi-sequence priced-admission fast path.
+<!-- PROTOTYPE-ACCELERATION: Preserve native async semantics in performance runs. -->
+- The `primal_lp_prototype` launcher must use `PrimalLPAsyncPrototypeScheduler`; do not benchmark the synchronous prototype class against native asynchronous defaults.
+<!-- LP-GUIDED: Preserve native continuous batching and event-driven solves. -->
+- The `primal_lp_guided` launcher must use `PrimalLPGuidedAsyncScheduler`; do not move HiGHS back onto every decode-only scheduler tick.
 - Do not run broad test suites or long benchmarks unless explicitly asked.
 
 ## Scheduler instrumentation design

@@ -79,6 +79,10 @@ def _fake_request(**overrides):
     values = {
         "request_id": "req",
         "arrival_time": 90.0,
+        # PROTOTYPE-PRICING: Mirror vLLM Request metadata used by snapshots.
+        "priority": 0,
+        "max_tokens": 16,
+        "output_token_ids": [],
         "status": RequestStatus.WAITING,
         "num_computed_tokens": 0,
         "num_prompt_tokens": 8,
@@ -119,6 +123,20 @@ def test_request_snapshot_classifies_waiting_prefill():
     assert not snapshot.decode_eligible
     assert not snapshot.preemptible
     assert snapshot.prefill_memory_blocks_per_token == pytest.approx(0.125)
+    assert snapshot.price_weight == 1.0
+    assert snapshot.remaining_output_tokens == 16
+
+
+def test_request_snapshot_decodes_price_and_remaining_output():
+    """PROTOTYPE-PRICING: The OpenAI priority field is the price carrier."""
+    snapshot = _request_to_lp_snapshot(
+        _fake_request(priority=-3, max_tokens=16, output_token_ids=[1, 2]),
+        _planning_view(),
+        preempt_recoverable_blocks=0.0,
+    )
+
+    assert snapshot.price_weight == 4.0
+    assert snapshot.remaining_output_tokens == 14
 
 
 def test_request_snapshot_classifies_running_decode():
@@ -168,6 +186,22 @@ def test_request_snapshot_classifies_running_decode():
 )
 def test_unsupported_state_cases_fallback_conservatively(req_obj, reason):
     assert _unsupported_reason_for_request(req_obj) == reason
+
+
+def test_async_placeholder_is_allowed_only_when_explicitly_requested():
+    """PROTOTYPE-ACCELERATION: Keep the LP translator boundary explicit."""
+    request = _fake_request(num_output_placeholders=1)
+
+    assert _unsupported_reason_for_request(request) == (
+        "async_output_placeholders"
+    )
+    assert (
+        _unsupported_reason_for_request(
+            request,
+            allow_async_output_placeholders=True,
+        )
+        is None
+    )
 
 
 def test_collect_snapshot_uses_non_mutating_iterables_and_kv_reads():

@@ -44,15 +44,17 @@ phase8_scheduler_class() {
     primal_lp_dry_run)
       printf '%s\n' "vllm_scheduler_policies.primal_lp_dry_run.PrimalLPDryRunScheduler"
       ;;
-    later_policy_2)
-      printf '%s\n' "vllm_scheduler_policies.later_policy_2.LaterPolicy2Scheduler"
+    # PROTOTYPE-ACCELERATION: Preserve vLLM's default AsyncScheduler hooks.
+    primal_lp_prototype)
+      printf '%s\n' "vllm_scheduler_policies.primal_lp_prototype.PrimalLPAsyncPrototypeScheduler"
       ;;
-    latex_policy_v1)
-      printf '%s\n' "vllm_scheduler_policies.latex_policy_v1.LatexPolicyV1Scheduler"
+    # LP-GUIDED: Event-driven action LP with native asynchronous execution.
+    primal_lp_guided)
+      printf '%s\n' "vllm_scheduler_policies.primal_lp_guided.PrimalLPGuidedAsyncScheduler"
       ;;
     *)
       echo "ERROR: unknown scheduler '${scheduler}'" >&2
-      echo "Known schedulers: default, passthrough, simple_policy_1, primal_lp_dry_run, later_policy_2, latex_policy_v1" >&2
+      echo "Known schedulers: default, passthrough, simple_policy_1, primal_lp_dry_run, primal_lp_prototype, primal_lp_guided" >&2
       return 2
       ;;
   esac
